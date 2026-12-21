@@ -1,11 +1,51 @@
 from __future__ import annotations
 
-from typing import Dict, Tuple
+import re
+from typing import Dict, Iterable, Tuple
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from safetensors.torch import load_file
+
+
+# transformers >= 5 renamed the Swin backbone parameters of Mask2Former. Hub
+# checkpoints were saved with the 4.x names, so they are renamed (1:1, no
+# reshaping) when the model expects the 5.x layout.
+_SWIN_ENC_V4 = "pixel_level_module.encoder."
+_SWIN_V4_TO_V5_RULES = (
+    (re.compile(r"\.attention\.self\.query\."), ".attention.q_proj."),
+    (re.compile(r"\.attention\.self\.key\."), ".attention.k_proj."),
+    (re.compile(r"\.attention\.self\.value\."), ".attention.v_proj."),
+    (re.compile(r"\.attention\.output\.dense\."), ".attention.o_proj."),
+    (
+        re.compile(r"\.attention\.self\.relative_position_bias_table$"),
+        ".attention.relative_position_bias.relative_position_bias_table",
+    ),
+    (re.compile(r"\.intermediate\.dense\."), ".mlp.fc1."),
+    (re.compile(r"(blocks\.\d+)\.output\.dense\."), r"\1.mlp.fc2."),
+)
+
+
+def _convert_swin_keys_to_transformers5(
+    state_dict: Dict[str, torch.Tensor], model_keys: Iterable[str]
+) -> Dict[str, torch.Tensor]:
+    """Rename 4.x Swin keys to the 5.x layout, only if the model uses 5.x names.
+
+    Returns ``state_dict`` unchanged for transformers 4.x models, or when the
+    checkpoint is already in the 5.x layout. Idempotent.
+    """
+    if not any(f"{_SWIN_ENC_V4}swin." in k for k in model_keys):
+        return state_dict  # 4.x model: keep the checkpoint as is
+
+    def convert(key: str) -> str:
+        key = key.replace(f"{_SWIN_ENC_V4}embeddings.", f"{_SWIN_ENC_V4}swin.embeddings.", 1)
+        key = key.replace(f"{_SWIN_ENC_V4}encoder.layers.", f"{_SWIN_ENC_V4}swin.encoder.layers.", 1)
+        for pattern, repl in _SWIN_V4_TO_V5_RULES:
+            key = pattern.sub(repl, key)
+        return key
+
+    return {convert(k): v for k, v in state_dict.items()}
 
 
 class Mask2FormerAnimeSegModel(nn.Module):
@@ -57,6 +97,7 @@ class Mask2FormerAnimeSegModel(nn.Module):
         target_keys = set(model_state_dict.keys())
 
         state_dict = {k.replace("_orig_mod.", ""): v for k, v in state_dict.items()}
+        state_dict = _convert_swin_keys_to_transformers5(state_dict, target_keys)
 
         candidates = {
             "identity": state_dict,

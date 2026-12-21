@@ -25,6 +25,34 @@ except ImportError:
     PEFT_AVAILABLE = False
 
 
+# transformers >= 5 renamed the Dinov2 attention parameters. Hub checkpoints
+# were saved with the 4.x names, so they are renamed (1:1, no reshaping) when
+# the model expects the 5.x layout. LoRA-wrapped keys (``...query.base_layer``,
+# ``...query.lora_A``) are covered because only the module name is replaced.
+_DINOV2_V4_TO_V5_RULES = (
+    (re.compile(r"\.attention\.attention\.query\."), ".attention.q_proj."),
+    (re.compile(r"\.attention\.attention\.key\."), ".attention.k_proj."),
+    (re.compile(r"\.attention\.attention\.value\."), ".attention.v_proj."),
+    (re.compile(r"\.attention\.output\.dense\."), ".attention.o_proj."),
+)
+
+
+def _convert_dinov2_keys_to_transformers5(state_dict, model_keys):
+    """Rename 4.x Dinov2 attention keys to the 5.x layout, only if needed.
+
+    Returns ``state_dict`` unchanged for transformers 4.x models. Idempotent.
+    """
+    if not any(".attention.q_proj." in k for k in model_keys):
+        return state_dict  # 4.x model: keep the checkpoint as is
+
+    def convert(key: str) -> str:
+        for pattern, repl in _DINOV2_V4_TO_V5_RULES:
+            key = pattern.sub(repl, key)
+        return key
+
+    return {convert(k): v for k, v in state_dict.items()}
+
+
 # RGB color definitions for each segmentation class
 # hair_thin is rendered with darkened red, unknown is dark gray
 COLORS = {
@@ -174,12 +202,23 @@ class DinoV2AnimeSegPipeline(PyTorchModelHubMixin):
         # Load weights (strict=False for LoRA weights)
         print(f"Loading weights from {checkpoint_path}...")
         
+        state_dict = _convert_dinov2_keys_to_transformers5(state_dict, self.model.state_dict().keys())
         missing, unexpected = self.model.load_state_dict(state_dict, strict=False)
         
         if len(missing) > 0:
             print(f"Missing keys (likely backbone): {len(missing)}")
         if len(unexpected) > 0:
             print(f"Unexpected keys: {len(unexpected)}")
+        if effective_merged_full and (missing or unexpected):
+            # A merged (full) checkpoint should cover every parameter. Anything
+            # missing here is silently left at its pretrained/initial value.
+            warnings.warn(
+                f"Merged checkpoint did not match the model: {len(missing)} missing, "
+                f"{len(unexpected)} unexpected keys (e.g. missing {list(missing)[:2]}). "
+                "Outputs may be wrong; check that the installed transformers version "
+                "is supported.",
+                stacklevel=2,
+            )
         
         self.model.to(self.device)
         self.model.eval()
