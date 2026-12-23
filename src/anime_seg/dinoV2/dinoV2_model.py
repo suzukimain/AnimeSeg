@@ -1,3 +1,8 @@
+# ---------------------------------------------------------------------------------------------
+# Copyright (c) suzukimain. All rights reserved.
+# Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+# ---------------------------------------------------------------------------------------------
+
 """
 Enhanced Segmentation model with DINOv2 backbone and multi-scale U-Net++ decoder.
 

@@ -1,3 +1,14 @@
+# ---------------------------------------------------------------------------------------------
+# Copyright (c) suzukimain. All rights reserved.
+# Licensed under the Apache License, Version 2.0. See LICENSE in the project root for license information.
+# ---------------------------------------------------------------------------------------------
+#
+# The preprocessing and inference steps in `BgRemover.__call__` are adapted from `get_mask` in
+# https://github.com/SkyTNT/anime-segmentation/blob/main/inference.py
+# Modifications: rewritten as a method; changed the default input size and AMP handling; added input
+# checks, checkpoint loading, mask and overlay output, and background compositing.
+# See THIRD_PARTY_NOTICES.md in the project root.
+
 import os
 import torch
 import numpy as np
@@ -62,6 +73,7 @@ class BgRemover:
         self.model.to(self.device)
         return self
 
+    # Adapted from https://github.com/SkyTNT/anime-segmentation/blob/main/inference.py (get_mask)
     def __call__(self, image: Image.Image, use_amp=True, s=1024, return_type="pil", bg_color=(255, 255, 255), return_mask=False, output_overlay=False):
         if isinstance(image, str):
             image = Image.open(image)
