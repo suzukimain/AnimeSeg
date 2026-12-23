@@ -78,7 +78,20 @@ no_bg_img = bg_pipe("path/to/image.jpg")
 no_bg_img.save("no_bg_output.png")
 ```
 
-## Model Files
+## Models
+
+Weights are hosted at [suzukimain/AnimeSeg](https://huggingface.co/suzukimain/AnimeSeg).
+
+| Model | Task | Base Model | Classes | Weights | License Stated by Upstream |
+|---|---|---|---:|---|---|
+| **Mask2Former v4** *(default)* | Character Segmentation | [Mask2Former Swin-L](https://huggingface.co/facebook/mask2former-swin-large-ade-semantic) | 12 | [v4.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/main/models/anime_seg_mask2former_v4.safetensors) | See note¹ |
+| **Mask2Former v3** | Character Segmentation | [Mask2Former Swin-B](https://huggingface.co/facebook/mask2former-swin-base-ade-semantic) | 12 | [v3.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/main/models/anime_seg_mask2former_v3.safetensors) | See note¹ |
+| **DINOv2 v2** *(legacy)* | Character Segmentation | [DINOv2-Large](https://huggingface.co/facebook/dinov2-large) | 13 | [v2.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/main/models/anime_seg_dinov2_v2.safetensors) | [Apache-2.0](https://github.com/facebookresearch/dinov2#license) |
+| **BgRemover** | Background Removal | [skytnt/anime-seg](https://huggingface.co/skytnt/anime-seg) *(unmodified copy)* | — | [BgRemover.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/main/models/remove_bg/BgRemover.safetensors) | [Apache-2.0](https://huggingface.co/skytnt/anime-seg) |
+
+AnimeSeg does not declare a license for these files as a whole. The last column shows what each upstream project states; see [THIRD_PARTY_NOTICES.md](https://github.com/suzukimain/AnimeSeg/blob/main/THIRD_PARTY_NOTICES.md) for details.
+
+- ¹ Upstream [README](https://github.com/facebookresearch/Mask2Former#license): mostly MIT. [MODEL_ZOO.md](https://github.com/facebookresearch/Mask2Former/blob/main/MODEL_ZOO.md#license): CC BY-NC 4.0 for downloadable models.
 
 Models should follow the naming convention:
 ```
@@ -117,3 +130,9 @@ Default `from_mask2former()` returns **12 classes**:
 ## DINOv2 Compatibility Note
 
 Earlier versions primarily used DINOv2. Current recommendation is `from_mask2former()`, while `from_dinoV2()` remains for compatibility.
+
+## License
+
+- **Source code**: [Apache License 2.0](https://github.com/suzukimain/AnimeSeg/blob/main/LICENSE). Third-party and derived code is listed in [THIRD_PARTY_NOTICES.md](https://github.com/suzukimain/AnimeSeg/blob/main/THIRD_PARTY_NOTICES.md).
+- **Model weights**: not covered by the source code license. The base model of each file and the license stated by its upstream are listed under [Models](#models) above and in [THIRD_PARTY_NOTICES.md](https://github.com/suzukimain/AnimeSeg/blob/main/THIRD_PARTY_NOTICES.md).
+- **Demo images**: AI-generated, and not covered by the source code license.

@@ -1,3 +1,8 @@
+# Adapted from https://github.com/SkyTNT/anime-segmentation/blob/main/model/isnet.py
+# Originally from https://github.com/xuebinqin/DIS/blob/main/IS-Net/models/isnet.py
+# Modifications: removed the unused `from torchvision import models` import.
+# Licensed under the Apache License, Version 2.0. See LICENSE and THIRD_PARTY_NOTICES.md in the project root.
+
 # Codes are borrowed from
 # https://github.com/xuebinqin/DIS/blob/main/IS-Net/models/isnet.py
 
