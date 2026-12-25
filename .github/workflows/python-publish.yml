@@ -31,6 +31,7 @@ jobs:
     outputs:
       release_version: ${{ steps.set_version.outputs.release_version }}
       base_version: ${{ steps.set_version.outputs.base_version }}
+      prerelease: ${{ steps.set_version.outputs.prerelease }}
     steps:
     - name: Checkout Repo
       uses: actions/checkout@v4
@@ -64,14 +65,28 @@ jobs:
         else
           USE_VERSION=$(python -c 'from utils.release import get_version; print(get_version())')
         fi
+        # One spelling, as in the names of the built files: 0.5.0-alpha.1 becomes 0.5.0a1,
+        # 0.5.0-rc.1 becomes 0.5.0rc1 and 0.5.0-dev1 becomes 0.5.0.dev1.
+        USE_VERSION=$(python -c 'import sys; from packaging.version import Version; print(Version(sys.argv[1]))' "$USE_VERSION")
         echo "release_version=$USE_VERSION" >> $GITHUB_ENV
         echo "base_version=$(python -c 'from utils.release import get_version; print(get_version())')" >> $GITHUB_ENV
         echo "release_version=$USE_VERSION" >> $GITHUB_OUTPUT
         echo "base_version=$(python -c 'from utils.release import get_version; print(get_version())')" >> $GITHUB_OUTPUT
         echo "resolved_release_version=$USE_VERSION"
 
+        # A version such as 0.5.0a1, 0.5.0b1 or 0.5.0rc1 is a pre-release on PyPI.
+        PRERELEASE=$(python -c 'import sys; from packaging.version import Version; print(str(Version(sys.argv[1]).is_prerelease).lower())' "$USE_VERSION")
+        echo "prerelease=$PRERELEASE" >> $GITHUB_OUTPUT
+        echo "prerelease=$PRERELEASE"
+        if [ "${{ github.event_name }}" = "release" ] && [ "$PRERELEASE" != "${{ github.event.release.prerelease }}" ]; then
+          echo "::error::Version $USE_VERSION and the pre-release checkbox of the release disagree."
+          exit 1
+        fi
+
+    # Pre-releases are made from another branch: pushing to main would carry that
+    # branch into main. The build job writes the version by itself.
     - name: Update version (idempotent)
-      if: github.event_name == 'release' || inputs.publish_to_pypi == 'true'
+      if: (github.event_name == 'release' || inputs.publish_to_pypi == 'true') && steps.set_version.outputs.prerelease != 'true'
       run: |
         RELEASE_VERSION="${{ steps.set_version.outputs.release_version }}"
         BASE_VERSION="${{ steps.set_version.outputs.base_version }}"
