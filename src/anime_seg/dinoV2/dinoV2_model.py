@@ -52,8 +52,7 @@ try:
     from peft import LoraConfig, get_peft_model, TaskType
     PEFT_AVAILABLE = True
 except ImportError:
-    PEFT_AVAILABLE = False
-    warnings.warn("PEFT not installed. Install with: pip install peft")
+    PEFT_AVAILABLE = False  # only checkpoints that were not merged need it
 
 
 # ========================
@@ -456,7 +455,9 @@ class DINOv2ForSegmentation(nn.Module):
         print(f"Embedding dimension: {embed_dim}")
         
         # ========== Apply LoRA ==========
-        if use_lora and PEFT_AVAILABLE:
+        if use_lora and not PEFT_AVAILABLE:
+            raise ImportError("This checkpoint has unmerged LoRA weights. Install peft: pip install peft")
+        if use_lora:
             print(f"Applying LoRA (r={lora_r}, alpha={lora_alpha})")
             
             lora_config = LoraConfig(

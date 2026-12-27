@@ -85,12 +85,20 @@ below shows what each upstream project states. Each file contains the full set
 of model parameters, not only the changes made in AnimeSeg. Users are
 responsible for checking the upstream terms of each model.
 
+Research models under `models/research/` (including AnimeSeg-Next) are released
+for non-commercial research purposes only and are not intended for commercial
+use (see [`docs/Research.md`](docs/Research.md)).
+
 | File in [suzukimain/AnimeSeg](https://huggingface.co/suzukimain/AnimeSeg) | Base model | License stated by upstream |
 |---|---|---|
 | `models/anime_seg_mask2former_v4.safetensors` | [facebook/mask2former-swin-large-ade-semantic](https://huggingface.co/facebook/mask2former-swin-large-ade-semantic), fine-tuned | Statements differ. See below. |
 | `models/anime_seg_mask2former_v3.safetensors` | [facebook/mask2former-swin-base-ade-semantic](https://huggingface.co/facebook/mask2former-swin-base-ade-semantic), fine-tuned | Statements differ. See below. |
 | `models/anime_seg_dinov2_v2.safetensors` | [facebook/dinov2-large](https://huggingface.co/facebook/dinov2-large), partly fine-tuned, with an added decoder | Apache-2.0 for code and model weights ([DINOv2 README](https://github.com/facebookresearch/dinov2#license)) |
 | `models/remove_bg/BgRemover.safetensors` | [skytnt/anime-seg](https://huggingface.co/skytnt/anime-seg), unmodified copy of `model.safetensors` (identical SHA-256) | Apache-2.0 ([Hugging Face model card](https://huggingface.co/skytnt/anime-seg)) |
+
+| File in [suzukimain/AnimeSeg](https://huggingface.co/suzukimain/AnimeSeg) (Research Version) | Base model | License |
+|---|---|---|
+| `models/research/anime_seg-next_mask2former_v4.safetensors` | [facebook/mask2former-swin-large-ade-semantic](https://huggingface.co/facebook/mask2former-swin-large-ade-semantic), modified | Non-commercial research purposes only (see [docs/Research.md](docs/Research.md)) |
 
 ### Mask2Former weights (facts as of 2026-12-23)
 
@@ -125,7 +133,7 @@ responsible for checking the upstream terms of each model.
 
 - **Python runtime dependencies:** the packages listed in `setup.py` (`torch`,
   `numpy`, `scipy`, `Pillow`, `transformers`, `huggingface_hub`, `safetensors`,
-  `peft`, `opencv-python`) are installed separately, not bundled, and remain
+  `opencv-python`) are installed separately, not bundled, and remain
   under their own licenses.
 - **General concepts and methods:** references to architectures or algorithms
   (the names and ideas of CBAM and U-Net++ in `dinoV2_model.py`, and the

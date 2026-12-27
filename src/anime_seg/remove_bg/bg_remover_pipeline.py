@@ -39,11 +39,45 @@ def _candidate_state_dicts(state_dict):
     return candidates
 
 class BgRemover:
+    """Removes the background of an image::
+
+        remover = BgRemover.from_pretrained()
+        remover("image.png").save("output.png")
+    """
+
+    # What a call does on CUDA without `use_amp`. As in 0.4.1, except after from_pretrained().
+    mixed_precision = True
+
     def __init__(self, model: ISNetDIS, device="cuda"):
         self.device = device
         self.model = model.to(self.device)
         self.model.eval()
         
+    @classmethod
+    def from_pretrained(cls, pretrained_model_name_or_path=None, *, device=None, dtype=None, token=None):
+        """Load the background remover.
+
+        Args:
+            pretrained_model_name_or_path: Hub repo ID or local .safetensors file.
+                Default: the released model.
+            device: ``"cpu"`` or ``"cuda"``. Defaults to CUDA if available.
+            dtype: Default: full precision.
+            token: Hugging Face access token.
+        """
+        source = "suzukimain/AnimeSeg" if pretrained_model_name_or_path is None else str(pretrained_model_name_or_path)
+        if os.path.isfile(source):
+            path = source
+        else:
+            path = hf_hub_download(source, "models/remove_bg/BgRemover.safetensors", token=token)
+        remover = cls.from_single_file(path, device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        if dtype is not None:
+            # Only the convolutions: the statistics of BatchNorm do not fit in float16.
+            for module in remover.model.modules():
+                if isinstance(module, torch.nn.Conv2d):
+                    module.to(dtype=dtype)
+        remover.mixed_precision = False
+        return remover
+
     @classmethod
     def from_single_file(cls, ckpt_path=None, device="cuda"):
         if ckpt_path is None:
@@ -74,7 +108,7 @@ class BgRemover:
         return self
 
     # Adapted from https://github.com/SkyTNT/anime-segmentation/blob/main/inference.py (get_mask)
-    def __call__(self, image: Image.Image, use_amp=True, s=1024, return_type="pil", bg_color=(255, 255, 255), return_mask=False, output_overlay=False):
+    def __call__(self, image: Image.Image, use_amp=None, s=1024, return_type="pil", bg_color=(255, 255, 255), return_mask=False, output_overlay=False):
         if isinstance(image, str):
             image = Image.open(image)
         elif not isinstance(image, Image.Image):
@@ -93,7 +127,9 @@ class BgRemover:
         img_input = np.transpose(img_input, (2, 0, 1))
         img_input = img_input[np.newaxis, :]
         
-        tmpImg = torch.from_numpy(img_input).type(torch.FloatTensor).to(self.device)
+        tmpImg = torch.from_numpy(img_input).to(self.device, next(self.model.parameters()).dtype)
+        if use_amp is None:
+            use_amp = self.mixed_precision
         
         with torch.no_grad():
             if use_amp and self.device == "cuda":
@@ -103,7 +139,7 @@ class BgRemover:
             else:
                 pred = self.model(tmpImg)[0][0].sigmoid()
             
-            pred = pred.cpu().numpy()[0]
+            pred = pred.float().cpu().numpy()[0]
             pred = np.transpose(pred, (1, 2, 0))
             pred = pred[ph // 2:ph // 2 + h, pw // 2:pw // 2 + w]
             mask = cv2.resize(pred, (w0, h0))
