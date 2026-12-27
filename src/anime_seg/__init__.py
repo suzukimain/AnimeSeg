@@ -6,7 +6,9 @@
 """AnimeSeg - Anime Character Segmentation using DINOv2 + U-Net++"""
 
 from .pipeline import AnimeSegPipeline
+from .pretrained import AnimeSegNextPipeline
+from .remove_bg.bg_remover_pipeline import BgRemover
 
 __version__ = "0.4.1"
 
-__all__ = ["AnimeSegPipeline"]
+__all__ = ["AnimeSegPipeline", "AnimeSegNextPipeline", "BgRemover"]

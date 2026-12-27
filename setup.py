@@ -20,19 +20,18 @@ setup(
     packages=find_packages(where="src"),
     include_package_data=True,
     install_requires=[
-        "torch>=2.0.0",
+        "torch>=2.4.1",
         "numpy",
         "scipy",
         "Pillow",
-        "transformers",
+        "transformers>=5.0",
         "huggingface_hub",
         "safetensors",
-        "peft",
         "opencv-python",
     ],
     classifiers=[
         "Programming Language :: Python :: 3",
         "Operating System :: OS Independent",
     ],
-    python_requires=">=3.8",
+    python_requires=">=3.10",
 )

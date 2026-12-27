@@ -7,12 +7,15 @@ from __future__ import annotations
 
 import os
 import warnings
-from typing import Optional
+from pathlib import Path
+from typing import Optional, Union
 
+import torch
 from huggingface_hub import hf_hub_download
 
 from .dinoV2.dinoV2_pipeline import DinoV2AnimeSegPipeline
 from .mask2former.mask2former_pipeline import Mask2FormerAnimeSegPipeline
+from .pretrained import AnimeSegMask2FormerPipeline
 from .remove_bg.bg_remover_pipeline import BgRemover
 
 class AnimeSegPipeline:
@@ -65,6 +68,23 @@ class AnimeSegPipeline:
             )
 
     @classmethod
+    def from_pretrained(
+        cls,
+        pretrained_model_name_or_path: Union[str, Path, None] = None,
+        *,
+        device: Optional[str] = None,
+        dtype: Optional[torch.dtype] = None,
+        token: Optional[str] = None,
+    ) -> AnimeSegMask2FormerPipeline:
+        """Load the current AnimeSeg model. A call of the pipeline returns an ``AnimeSegOutput``.
+
+        See ``AnimeSegNextPipeline.from_pretrained()`` for the arguments.
+        """
+        return AnimeSegMask2FormerPipeline.from_pretrained(
+            pretrained_model_name_or_path, device=device, dtype=dtype, token=token
+        )
+
+    @classmethod
     def from_dinoV2(
         cls,
         repo_id: str = "suzukimain/AnimeSeg",
@@ -74,6 +94,12 @@ class AnimeSegPipeline:
         config_name: str = "config.json",
         remove_bg: bool = False,
     ) -> DinoV2AnimeSegPipeline:
+        warnings.warn(
+            "from_dinoV2() is deprecated and will be removed in a future release. "
+            "AnimeSegPipeline.from_pretrained() loads the current model, whose classes and output differ.",
+            FutureWarning,
+            stacklevel=2,
+        )
         pipe = DinoV2AnimeSegPipeline(
             repo_id=repo_id,
             filename=filename,
@@ -97,6 +123,12 @@ class AnimeSegPipeline:
         config_name: str = "config.json",
         remove_bg: bool = False,
     ) -> Mask2FormerAnimeSegPipeline:
+        warnings.warn(
+            "from_mask2former() is deprecated and will be removed in a future release. "
+            "Use AnimeSegPipeline.from_pretrained() and read color_map from the result.",
+            FutureWarning,
+            stacklevel=2,
+        )
         pipe = Mask2FormerAnimeSegPipeline(
             repo_id=repo_id,
             filename=filename,
@@ -118,6 +150,12 @@ class AnimeSegPipeline:
         token: Optional[str] = None,
         device: Optional[str] = None,
     ):
+        warnings.warn(
+            "from_bg_remover() is deprecated and will be removed in a future release. "
+            "Use BgRemover.from_pretrained().",
+            FutureWarning,
+            stacklevel=2,
+        )
         if filename and os.path.isfile(filename):
             ckpt_path = filename
         else:
