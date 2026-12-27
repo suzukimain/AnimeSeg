@@ -16,6 +16,9 @@ Also integrates Background Removal via [anime-segmentation](https://github.com/S
     <img src="https://raw.githubusercontent.com/suzukimain/AnimeSeg/refs/heads/main/images/sample2.png" alt="sample image" width="100%">
 </p>
 
+> [!NOTE]
+> - **AnimeSeg-Next (Research Preview)**: 37-part segmentation & depth estimation is now available in `0.5.0a2` (non-commercial research only). See [docs/Research.md](https://github.com/suzukimain/AnimeSeg/blob/v0.5.0a2/docs/Research.md).
+> - **Upcoming `0.5.0` Breaking Changes**: The API will be refactored around `from_pretrained()` (aligned with `transformers` / `diffusers`). Pin `anime_seg<0.5` if you rely on the current `0.4.x` API.
 
 ## Installation
 
