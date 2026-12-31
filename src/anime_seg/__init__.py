@@ -5,16 +5,19 @@
 
 """AnimeSeg - Anime Character Segmentation using DINOv2 + U-Net++"""
 
+from .deprecated.bg_remover import BgRemover
 from .modeling import (
     AnimeSegForUniversalSegmentation,
     AnimeSegNextForUniversalSegmentation,
     ISNetForImageSegmentation,
 )
 from .pipeline import (
+    AnimeSegBackgroundRemovalOutput,
     AnimeSegImageSegmentationPipeline,
+    AnimeSegNextOutput,
     AnimeSegNextPipeline,
+    AnimeSegOutput,
     AnimeSegPipeline,
-    BgRemover,
 )
 
 __version__ = "0.4.2"
@@ -26,5 +29,8 @@ __all__ = [
     "AnimeSegPipeline",
     "AnimeSegNextPipeline",
     "AnimeSegImageSegmentationPipeline",
+    "AnimeSegOutput",
+    "AnimeSegNextOutput",
+    "AnimeSegBackgroundRemovalOutput",
     "BgRemover",
 ]

@@ -6,11 +6,7 @@
     <img src="https://visitor-badge.laobi.icu/badge?page_id=suzukimain.AnimeSeg" alt="Visitor Badge">
 </p>
 
-
-Anime Character Segmentation using Mask2Former and DINOv2 + U-Net++ with LoRA fine-tuning.
-Also integrates Background Removal via [anime-segmentation](https://github.com/SkyTNT/anime-segmentation).
-
-## sample image
+AnimeSeg is a Python library and a set of pretrained models for the semantic segmentation of anime illustrations. It splits a character into parts such as hair, face, eyes, and clothes.
 
 <p align="center">
     <img src="https://raw.githubusercontent.com/suzukimain/AnimeSeg/refs/heads/main/images/sample2.png" alt="sample image" width="100%">
@@ -22,7 +18,12 @@ Also integrates Background Removal via [anime-segmentation](https://github.com/S
 > [![Open in Spaces](https://huggingface.co/datasets/huggingface/badges/resolve/main/open-in-hf-spaces-sm.svg)](https://huggingface.co/spaces/suzukimain/AnimeSeg-Next-Demo)
 
 > [!IMPORTANT]
-> **API changes in `0.5.0`**: The API is refactored around `from_pretrained()` (aligned with `transformers` / `diffusers`). `from_mask2former()`, `from_dinoV2()`, `from_bg_remover()`, and `BgRemover` are deprecated. They will not be removed right away: they keep working for now with a `FutureWarning`, and will be removed in a later release. Only the `AnimeSegPipeline()` constructor is removed in `0.5.0`. Pin `anime_seg<0.5` if you rely on it.
+> **API changes in `0.5.0`**
+> - The API is now built around `from_pretrained()`, as in `transformers` and `diffusers`.
+> - The entry points of `0.4.x` are deprecated. They keep working for now with a `FutureWarning`, and will be removed in a later release.
+> - Only the `AnimeSegPipeline()` constructor is removed in `0.5.0`.
+>
+> See [Migrating from 0.4.x](#migrating-from-04x).
 
 ## Installation
 
@@ -30,9 +31,10 @@ Also integrates Background Removal via [anime-segmentation](https://github.com/S
 pip install anime_seg==0.5.0a3
 ```
 
-`0.5.0a3` is a pre-release. The examples below need it, because `pip install anime_seg` still installs the stable `0.4.x`, which does not have `from_pretrained()`.
+- `0.5.0a3` is a pre-release, so specify the version.
+- `pip install anime_seg` still installs the stable `0.4.x`, which does not have `from_pretrained()`.
 
-## Usage
+## Quickstart
 
 ```python
 from anime_seg import AnimeSegPipeline
@@ -40,23 +42,12 @@ from anime_seg import AnimeSegPipeline
 pipe = AnimeSegPipeline.from_pretrained()
 result = pipe("path/to/image.jpg")
 
-result.color_map.save("mask.png")       # colored segmentation mask (PIL.Image)
-result.overlay_map.save("overlay.png")  # 60% mask blended over source (PIL.Image)
-seg = result.segmentation_map           # (H, W) int32 class IDs [0..11]
+result.image.save("mask.png")
 ```
 
-### Background removal
+## Options
 
-Powered by [anime-segmentation](https://github.com/SkyTNT/anime-segmentation).
-
-```python
-from anime_seg import AnimeSegImageSegmentationPipeline
-
-pipe = AnimeSegImageSegmentationPipeline.from_pretrained()
-pipe("path/to/image.jpg").save("no_bg_output.png")
-```
-
-### Options
+See [docs/usage.md](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/usage.md) for everything a result contains.
 
 ```python
 import torch
@@ -75,18 +66,25 @@ pipe = AnimeSegPipeline.from_pretrained(path)
 
 # PIL images work too. The result has the size of the input.
 result = pipe(Image.open("path/to/image.jpg"))
-mask = result.color_map.resize((1024, 1024), Image.NEAREST)
+mask = result.image.resize((1024, 1024), Image.NEAREST)
 ```
 
-### Migrating from `0.4.x`
+<details>
+<summary>Background removal (third-party model)</summary>
 
-| Deprecated | Use instead |
-|---|---|
-| `AnimeSegPipeline.from_mask2former()` | `AnimeSegPipeline.from_pretrained()`, and `color_map` of the result |
-| `AnimeSegPipeline.from_bg_remover()`, `BgRemover` | `AnimeSegImageSegmentationPipeline.from_pretrained()` |
-| `AnimeSegPipeline.from_dinoV2()` | `AnimeSegPipeline.from_pretrained()` (the classes differ) |
-| `.to("cuda")` | `from_pretrained(device="cuda")` |
-| `pipe(image, width=..., height=...)` | `result.color_map.resize((width, height), Image.NEAREST)` |
+As an extra, AnimeSeg can also run the background removal model of [SkyTNT/anime-segmentation](https://github.com/SkyTNT/anime-segmentation).
+
+```python
+from anime_seg import AnimeSegImageSegmentationPipeline
+
+pipe = AnimeSegImageSegmentationPipeline.from_pretrained()
+result = pipe("path/to/image.jpg")
+
+result.image.save("no_bg_output.png")  # the input with a transparent background (PIL.Image, RGBA)
+mask = result.map                      # (H, W) float32 foreground mask in [0, 1]
+```
+
+</details>
 
 ## Models
 
@@ -105,37 +103,30 @@ AnimeSeg does not declare a license for these files as a whole. The last column 
 
 For the non-commercial research preview model **AnimeSeg-Next**, see [docs/Research.md](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/Research.md).
 
-Models should follow the naming convention:
-```
-models/anime_seg_{architecture}_v{version}.safetensors
-```
-
-Example:
-- `models/anime_seg_dinov2_v2.safetensors`
-- `models/anime_seg_mask2former_v3.safetensors`
-
-`AnimeSegPipeline.from_pretrained()` loads the newest Mask2Former model listed in `config.json` of the repository.
+- **File names**: `models/anime_seg_{architecture}_v{version}.safetensors`
+- **Default**: the newest Mask2Former model listed in `config.json` of the repository
 
 ## Segmentation Classes and Mask Colors
 
-`AnimeSegPipeline.from_pretrained()` returns **12 classes**:
+See [docs/classes.md](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/classes.md) for class IDs and RGB colors.
 
-| ID | Class Key | RGB | Color |
-|---:|---|---|---|
-| 0 | background | (0, 0, 0) | Black |
-| 1 | skin | (255, 220, 180) | Pale Orange |
-| 2 | face | (100, 150, 255) | Blue |
-| 3 | hair_main | (255, 0, 0) | Red |
-| 4 | left_eye | (0, 255, 255) | Cyan |
-| 5 | right_eye | (255, 255, 0) | Yellow |
-| 6 | left_eyebrow | (150, 255, 0) | Yellow Green |
-| 7 | right_eyebrow | (0, 255, 100) | Emerald Green |
-| 8 | nose | (255, 140, 0) | Dark Orange |
-| 9 | mouth | (255, 0, 150) | Magenta Pink |
-| 10 | clothes | (180, 0, 255) | Purple |
-| 11 | accessory | (128, 128, 0) | Olive |
+## Migrating from 0.4.x
 
-The deprecated `from_dinoV2()` returns **13 classes** (includes `unknown` as ID 12).
+<details>
+<summary>Deprecated entry points and their replacements</summary>
+
+| Deprecated | Use instead |
+|---|---|
+| `AnimeSegPipeline.from_mask2former()` | `AnimeSegPipeline.from_pretrained()`, and `image` of the result |
+| `AnimeSegPipeline.from_bg_remover()`, `BgRemover` | `AnimeSegImageSegmentationPipeline.from_pretrained()`, and `image` of the result (transparent, not white) |
+| `bg_pipe(image, return_mask=True)` | `map` of the result (an array, not an image) |
+| `AnimeSegPipeline.from_dinoV2()` | `AnimeSegPipeline.from_pretrained()` (the classes differ) |
+| `.to("cuda")` | `from_pretrained(device="cuda")` |
+| `pipe(image, width=..., height=...)` | `result.image.resize((width, height), Image.NEAREST)` |
+
+The `AnimeSegPipeline()` constructor, with or without `architecture=...`, is removed in `0.5.0`. Pin `anime_seg<0.5` if you rely on it.
+
+</details>
 
 ## License
 
