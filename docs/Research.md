@@ -33,22 +33,8 @@ result.depth_image.save("depth.png")
 
 - Everything a result contains: [usage.md](usage.md#animesegnextpipeline)
 - Class IDs and RGB colors: [classes.md](classes.md#animeseg-next-37-classes)
-- Options of `from_pretrained()` and the other pipelines: [README](../README.md#options)
-
-<details>
-<summary>Changes from 0.5.0a2</summary>
-
-| `0.5.0a2` | `0.5.0a3` |
-|---|---|
-| `result.color_map` | `result.image` |
-| `result.overlay_map` | `result.overlay` |
-| `result.segmentation_map` | `result.map` |
-| `result.depth` | `result.depth` (unchanged) |
-| `result.class_names` | `pipe.model.config.id2label` |
-| `result.id_to_color` | Removed. See [classes.md](classes.md#animeseg-next-37-classes) |
-| `result.source_image` | Removed |
-
-</details>
+- Options of `from_pretrained()` and the other pipelines: [usage.md](usage.md#options)
+- Changes from `0.5.0a2`: [migration.md](migration.md#from-050a2)
 
 ## Models
 
