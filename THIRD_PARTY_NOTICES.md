@@ -28,10 +28,10 @@ files used here. There is no `NOTICE` file in the repository root.
   [`model/isnet.py`](https://github.com/SkyTNT/anime-segmentation/blob/main/model/isnet.py).
   Removed the unused `from torchvision import models` import and added a file
   header.
-- `src/anime_seg/remove_bg/bg_remover_pipeline.py`: the preprocessing and
-  inference steps in `BgRemover.__call__` are adapted from `get_mask` in
+- `src/anime_seg/pipeline.py`: the preprocessing and inference steps in
+  `AnimeSegImageSegmentationPipeline` are adapted from `get_mask` in
   [`inference.py`](https://github.com/SkyTNT/anime-segmentation/blob/main/inference.py).
-  Rewritten as a method; changed the default input size and AMP handling; added
+  Rewritten as a transformers pipeline; changed the default input size and AMP handling; added
   input checks, checkpoint loading, mask and overlay output, and background
   compositing.
 

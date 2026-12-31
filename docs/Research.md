@@ -9,10 +9,10 @@ It segments front-facing anime characters into **37 parts** (designed for Live2D
 
 ## Installation (Preview)
 
-`0.5.0a2` is a pre-release. `pip install anime_seg` continues to install the stable `0.4.x` release, so specify the version to install the preview:
+`0.5.0a3` is a pre-release. `pip install anime_seg` continues to install the stable `0.4.x` release, so specify the version to install the preview:
 
 ```bash
-pip install anime_seg==0.5.0a2
+pip install anime_seg==0.5.0a3
 ```
 
 Requirements: Python `>= 3.10`, `torch >= 2.4.1`, `transformers >= 5.0`.
@@ -31,9 +31,9 @@ seg = result.segmentation_map           # (H, W) int32 class IDs [0..36]
 depth = result.depth                    # (H, W) float32 depth in [0, 1]
 ```
 
-Optional keyword arguments for `from_pretrained()` include `device="cuda"`, `dtype=torch.float16`, and `token=...`. You can also pass a local `.safetensors` file path as the first argument.
+Optional keyword arguments for `from_pretrained()` include `device="cuda"`, `dtype=torch.float16`, `token=...`, and `local_files_only=True`. You can also pass a local `.safetensors` file path as the first argument.
 
-`AnimeSegPipeline.from_pretrained()` and `BgRemover.from_pretrained()` are also available in `0.5.0a2`.
+`AnimeSegPipeline.from_pretrained()` and `AnimeSegImageSegmentationPipeline.from_pretrained()` (background removal) are also available in `0.5.0a3`. The older entry points (`from_mask2former()`, `from_dinoV2()`, `from_bg_remover()`, and `BgRemover`) are deprecated. They still work for now, but will be removed in a later release.
 
 ## Models
 

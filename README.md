@@ -17,70 +17,76 @@ Also integrates Background Removal via [anime-segmentation](https://github.com/S
 </p>
 
 > [!NOTE]
-> **AnimeSeg-Next (research preview)** is now available for non-commercial research use.
+> **AnimeSeg-Next (Research Preview)**: 37-part segmentation & depth estimation is now available in `0.5.0a3` (non-commercial research only). See [docs/Research.md](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/Research.md).
 >
-> Please see [docs/Research.md](https://github.com/suzukimain/AnimeSeg/blob/v0.5.0a2/docs/Research.md) for details.
+> [![Open in Spaces](https://huggingface.co/datasets/huggingface/badges/resolve/main/open-in-hf-spaces-sm.svg)](https://huggingface.co/spaces/suzukimain/AnimeSeg-Next-Demo)
+
+> [!IMPORTANT]
+> **API changes in `0.5.0`**: The API is refactored around `from_pretrained()` (aligned with `transformers` / `diffusers`). `from_mask2former()`, `from_dinoV2()`, `from_bg_remover()`, and `BgRemover` are deprecated. They will not be removed right away: they keep working for now with a `FutureWarning`, and will be removed in a later release. Only the `AnimeSegPipeline()` constructor is removed in `0.5.0`. Pin `anime_seg<0.5` if you rely on it.
 
 ## Installation
 
 ```bash
-pip install anime_seg
+pip install anime_seg==0.5.0a3
 ```
+
+`0.5.0a3` is a pre-release. The examples below need it, because `pip install anime_seg` still installs the stable `0.4.x`, which does not have `from_pretrained()`.
 
 ## Usage
 
 ```python
 from anime_seg import AnimeSegPipeline
-pipe = AnimeSegPipeline.from_mask2former().to("cuda")
-mask = pipe("path/to/image.jpg")
-mask.save("output.png")
 
-# Background Removal (powered by anime-segmentation)
-bg_pipe = AnimeSegPipeline.from_bg_remover().to("cuda")
-no_bg_img = bg_pipe("path/to/image.jpg")
-no_bg_img.save("no_bg_output.png")
+pipe = AnimeSegPipeline.from_pretrained()
+result = pipe("path/to/image.jpg")
+
+result.color_map.save("mask.png")       # colored segmentation mask (PIL.Image)
+result.overlay_map.save("overlay.png")  # 60% mask blended over source (PIL.Image)
+seg = result.segmentation_map           # (H, W) int32 class IDs [0..11]
 ```
 
-`AnimeSegPipeline()` default constructor is deprecated. Use `from_mask2former()`, `from_dinoV2()`, or `from_bg_remover()`.
+### Background removal
 
-## Optional: output size
+Powered by [anime-segmentation](https://github.com/SkyTNT/anime-segmentation).
 
 ```python
-# Same as input size (default)
-mask_same = pipe("path/to/image.jpg")
+from anime_seg import AnimeSegImageSegmentationPipeline
 
-# Fixed output size
-mask_fixed = pipe("path/to/image.jpg", width=1024, height=1024)
-
-# Width/height can be specified independently
-mask_w = pipe("path/to/image.jpg", width=1024)
-mask_h = pipe("path/to/image.jpg", height=1024)
+pipe = AnimeSegImageSegmentationPipeline.from_pretrained()
+pipe("path/to/image.jpg").save("no_bg_output.png")
 ```
 
-## Advanced Usage
+### Options
 
 ```python
-# Load specific file from HF repo
-pipe = AnimeSegPipeline.from_mask2former(
-    repo_id="suzukimain/AnimeSeg",
-    filename="models/anime_seg_mask2former_v3.safetensors"
-).to(device="cuda")
-
-# DINOv2 backend
-pipe_dino = AnimeSegPipeline.from_dinoV2(
-    filename="models/anime_seg_dinov2_v2.safetensors"
-).to("cuda")
-
-# Use PIL Image
+import torch
+from huggingface_hub import hf_hub_download
 from PIL import Image
-img = Image.open("image.jpg")
-mask = pipe(img)
 
-# Background Removal (powered by anime-segmentation)
-bg_pipe = AnimeSegPipeline.from_bg_remover().to("cuda")
-no_bg_img = bg_pipe("path/to/image.jpg")
-no_bg_img.save("no_bg_output.png")
+# Device and precision (default: the GPU if there is one, full precision)
+pipe = AnimeSegPipeline.from_pretrained(device="cuda", dtype=torch.float16)
+
+# Only use files that are already downloaded
+pipe = AnimeSegPipeline.from_pretrained(local_files_only=True)
+
+# Another version, or any local .safetensors file
+path = hf_hub_download("suzukimain/AnimeSeg", "models/anime_seg_mask2former_v3.safetensors")
+pipe = AnimeSegPipeline.from_pretrained(path)
+
+# PIL images work too. The result has the size of the input.
+result = pipe(Image.open("path/to/image.jpg"))
+mask = result.color_map.resize((1024, 1024), Image.NEAREST)
 ```
+
+### Migrating from `0.4.x`
+
+| Deprecated | Use instead |
+|---|---|
+| `AnimeSegPipeline.from_mask2former()` | `AnimeSegPipeline.from_pretrained()`, and `color_map` of the result |
+| `AnimeSegPipeline.from_bg_remover()`, `BgRemover` | `AnimeSegImageSegmentationPipeline.from_pretrained()` |
+| `AnimeSegPipeline.from_dinoV2()` | `AnimeSegPipeline.from_pretrained()` (the classes differ) |
+| `.to("cuda")` | `from_pretrained(device="cuda")` |
+| `pipe(image, width=..., height=...)` | `result.color_map.resize((width, height), Image.NEAREST)` |
 
 ## Models
 
@@ -88,16 +94,16 @@ Weights are hosted at [suzukimain/AnimeSeg](https://huggingface.co/suzukimain/An
 
 | Model | Task | Base Model | Classes | Weights | License Stated by Upstream |
 |---|---|---|---:|---|---|
-| **Mask2Former v4** *(default)* | Character Segmentation | [Mask2Former Swin-L](https://huggingface.co/facebook/mask2former-swin-large-ade-semantic) | 12 | [v4.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/main/models/anime_seg_mask2former_v4.safetensors) | See note¹ |
-| **Mask2Former v3** | Character Segmentation | [Mask2Former Swin-B](https://huggingface.co/facebook/mask2former-swin-base-ade-semantic) | 12 | [v3.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/main/models/anime_seg_mask2former_v3.safetensors) | See note¹ |
-| **DINOv2 v2** *(legacy)* | Character Segmentation | [DINOv2-Large](https://huggingface.co/facebook/dinov2-large) | 13 | [v2.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/main/models/anime_seg_dinov2_v2.safetensors) | [Apache-2.0](https://github.com/facebookresearch/dinov2#license) |
-| **BgRemover** | Background Removal | [skytnt/anime-seg](https://huggingface.co/skytnt/anime-seg) *(unmodified copy)* | — | [BgRemover.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/main/models/remove_bg/BgRemover.safetensors) | [Apache-2.0](https://huggingface.co/skytnt/anime-seg) |
+| **Mask2Former v4** *(default)* | Character Segmentation | [Mask2Former Swin-L](https://huggingface.co/facebook/mask2former-swin-large-ade-semantic) | 12 | [v4.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/preview/models/anime_seg_mask2former_v4.safetensors) | See note¹ |
+| **Mask2Former v3** | Character Segmentation | [Mask2Former Swin-B](https://huggingface.co/facebook/mask2former-swin-base-ade-semantic) | 12 | [v3.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/preview/models/anime_seg_mask2former_v3.safetensors) | See note¹ |
+| **DINOv2 v2** *(legacy)* | Character Segmentation | [DINOv2-Large](https://huggingface.co/facebook/dinov2-large) | 13 | [v2.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/preview/models/anime_seg_dinov2_v2.safetensors) | [Apache-2.0](https://github.com/facebookresearch/dinov2#license) |
+| **BgRemover** | Background Removal | [skytnt/anime-seg](https://huggingface.co/skytnt/anime-seg) *(unmodified copy)* | — | [BgRemover.safetensors](https://huggingface.co/suzukimain/AnimeSeg/blob/preview/models/remove_bg/BgRemover.safetensors) | [Apache-2.0](https://huggingface.co/skytnt/anime-seg) |
 
 AnimeSeg does not declare a license for these files as a whole. The last column shows what each upstream project states; see [THIRD_PARTY_NOTICES.md](https://github.com/suzukimain/AnimeSeg/blob/preview/THIRD_PARTY_NOTICES.md) for details.
 
-- ¹ Upstream [README](https://github.com/facebookresearch/Mask2Former#license): mostly MIT. [MODEL_ZOO.md](https://github.com/facebookresearch/Mask2Former/blob/main/MODEL_ZOO.md#license): CC BY-NC 4.0 for downloadable models.
+- ¹ Upstream [README](https://github.com/facebookresearch/Mask2Former#license): mostly MIT. [MODEL_ZOO.md](https://github.com/facebookresearch/Mask2Former/blob/preview/MODEL_ZOO.md#license): CC BY-NC 4.0 for downloadable models.
 
-For the non-commercial research preview model **AnimeSeg-Next**, see [docs/Research.md](https://github.com/suzukimain/AnimeSeg/blob/v0.5.0a2/docs/Research.md).
+For the non-commercial research preview model **AnimeSeg-Next**, see [docs/Research.md](https://github.com/suzukimain/AnimeSeg/blob/v0.5.0a3/docs/Research.md).
 
 Models should follow the naming convention:
 ```
@@ -108,13 +114,11 @@ Example:
 - `models/anime_seg_dinov2_v2.safetensors`
 - `models/anime_seg_mask2former_v3.safetensors`
 
-Resolution order:
-1. `config.json`
-2. fallback scan by `models/anime_seg_{architecture}_v{max_version}.{ext}`
+`AnimeSegPipeline.from_pretrained()` loads the newest Mask2Former model listed in `config.json` of the repository.
 
 ## Segmentation Classes and Mask Colors
 
-Default `from_mask2former()` returns **12 classes**:
+`AnimeSegPipeline.from_pretrained()` returns **12 classes**:
 
 | ID | Class Key | RGB | Color |
 |---:|---|---|---|
@@ -131,11 +135,7 @@ Default `from_mask2former()` returns **12 classes**:
 | 10 | clothes | (180, 0, 255) | Purple |
 | 11 | accessory | (128, 128, 0) | Olive |
 
-`from_dinoV2()` returns **13 classes** (includes `unknown` as ID 12).
-
-## DINOv2 Compatibility Note
-
-Earlier versions primarily used DINOv2. Current recommendation is `from_mask2former()`, while `from_dinoV2()` remains for compatibility.
+The deprecated `from_dinoV2()` returns **13 classes** (includes `unknown` as ID 12).
 
 ## License
 
