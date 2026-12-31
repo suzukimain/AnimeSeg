@@ -5,20 +5,31 @@
 
 """What 0.5.0 guarantees, checked without downloading weights."""
 import json
+import warnings
 from unittest.mock import MagicMock
 
 import pytest
 import torch
+import transformers
 from PIL import Image
+from safetensors.torch import save_file
 from torch import nn
 
 import anime_seg.pipeline as pipeline
-import anime_seg.pretrained as pretrained
-import anime_seg.remove_bg.bg_remover_pipeline as bg_remover_pipeline
-from anime_seg import AnimeSegNextPipeline, AnimeSegPipeline, BgRemover
+from anime_seg import (
+    AnimeSegForUniversalSegmentation,
+    AnimeSegImageSegmentationPipeline,
+    AnimeSegNextForUniversalSegmentation,
+    AnimeSegNextPipeline,
+    AnimeSegPipeline,
+    BgRemover,
+    ISNetForImageSegmentation,
+)
+from anime_seg.modeling import load_isnet
+from anime_seg.remove_bg import ISNetDIS
 
 V4 = "models/anime_seg_mask2former_v4.safetensors"
-BG = "models/remove_bg/BgRemover.safetensors"
+ISNET = "models/remove_bg/BgRemover.safetensors"
 MODELS = [
     {"FilePath": "models/anime_seg_dinov2_v2.safetensors", "Version": 2, "Architecture": "dinov2"},
     {"FilePath": "models/anime_seg_mask2former_v3.safetensors", "Version": 3, "Architecture": "mask2former"},
@@ -66,7 +77,18 @@ def test_there_are_32_patterns():
 def test_unknown_content_of_config_json_is_ignored(tmp_path, root, items):
     config = tmp_path / "config.json"
     config.write_text(json.dumps({**root, "models": items + MODELS + items}), encoding="utf-8")
-    assert pretrained.AnimeSegMask2FormerPipeline._filename_in_repo(str(config)) == V4
+    assert pipeline._newest_mask2former(str(config)) == V4
+
+
+PIPELINES = [AnimeSegPipeline, AnimeSegNextPipeline, AnimeSegImageSegmentationPipeline]
+
+
+class TinyModel(transformers.PreTrainedModel):
+    config_class = transformers.PreTrainedConfig
+
+    def __init__(self):
+        super().__init__(transformers.PreTrainedConfig())
+        self.layer = nn.Linear(1, 1)
 
 
 @pytest.fixture
@@ -75,64 +97,43 @@ def hub(tmp_path, monkeypatch):
     requests = []
     files = {"config.json": json.dumps({"models": MODELS})}
 
-    def download(repo_id, filename, token=None):
-        requests.append((repo_id, filename))
+    def download(repo_id, filename, token=None, local_files_only=False):
+        requests.append((repo_id, filename, local_files_only))
         path = tmp_path / filename.replace("/", "_")
         path.write_text(files.get(filename, ""), encoding="utf-8")
         return str(path)
 
-    monkeypatch.setattr(pretrained, "hf_hub_download", download)
-    monkeypatch.setattr(bg_remover_pipeline, "hf_hub_download", download)
-    monkeypatch.setattr(pretrained, "_load_model", lambda path, num_labels: nn.Linear(1, 1))
-    monkeypatch.setattr(BgRemover, "from_single_file", classmethod(lambda cls, path, device: cls(nn.Linear(1, 1), device)))
+    monkeypatch.setattr(pipeline, "hf_hub_download", download)
+    monkeypatch.setattr(pipeline, "load_mask2former", lambda *args: TinyModel())
+    monkeypatch.setattr(pipeline, "load_isnet", lambda *args: TinyModel())
     return requests, files
 
 
-def test_anime_seg_reads_config_json_and_loads_the_newest_mask2former(hub):
+def test_every_class_inherits_from_transformers():
+    assert issubclass(AnimeSegForUniversalSegmentation, transformers.Mask2FormerForUniversalSegmentation)
+    assert issubclass(AnimeSegNextForUniversalSegmentation, AnimeSegForUniversalSegmentation)
+    assert issubclass(ISNetForImageSegmentation, transformers.PreTrainedModel)
+    assert all(issubclass(cls, transformers.Pipeline) for cls in PIPELINES)
+    assert issubclass(BgRemover, AnimeSegImageSegmentationPipeline)
+
+
+@pytest.mark.parametrize("local_files_only", [False, True])
+@pytest.mark.parametrize("cls, filename", zip(PIPELINES, [V4, pipeline.NEXT_FILENAME, ISNET]))
+def test_config_json_is_requested_before_the_weights(hub, cls, filename, local_files_only):
     requests, _ = hub
-    AnimeSegPipeline.from_pretrained(device="cpu")
-    AnimeSegPipeline.from_pretrained("suzukimain/AnimeSeg", device="cpu")
-    assert requests == [("suzukimain/AnimeSeg", "config.json"), ("suzukimain/AnimeSeg", V4)] * 2
+    cls.from_pretrained(device="cpu", local_files_only=local_files_only)
+    cls.from_pretrained("suzukimain/AnimeSeg", device="cpu", local_files_only=local_files_only)
+    expected = [("suzukimain/AnimeSeg", name, local_files_only) for name in ("config.json", filename)]
+    assert requests == expected * 2
 
 
-def test_next_requests_config_json_but_does_not_read_it(hub):
-    requests, files = hub
-    files["config.json"] = "not JSON"
-    AnimeSegNextPipeline.from_pretrained(device="cpu")
-    assert requests == [("suzukimain/AnimeSeg", "config.json"), ("suzukimain/AnimeSeg", pretrained.NEXT_FILENAME)]
+@pytest.mark.parametrize("cls", PIPELINES[1:])
+def test_only_anime_seg_reads_config_json(hub, cls):
+    hub[1]["config.json"] = "not JSON"
+    cls.from_pretrained(device="cpu")
 
 
-def test_bg_remover_loads_in_full_precision(hub):
-    requests, _ = hub
-    remover = BgRemover.from_pretrained(device="cpu")
-    assert requests == [("suzukimain/AnimeSeg", BG)]
-    assert remover.mixed_precision is False
-
-
-def test_bg_remover_keeps_batch_norm_in_full_precision(hub, monkeypatch):
-    def load(cls, path, device):
-        return cls(nn.Sequential(nn.Conv2d(3, 4, 1), nn.BatchNorm2d(4)), device)
-
-    monkeypatch.setattr(BgRemover, "from_single_file", classmethod(load))
-    convolution, batch_norm = BgRemover.from_pretrained(device="cpu", dtype=torch.float16).model
-    assert convolution.weight.dtype == torch.float16
-    assert batch_norm.running_var.dtype == torch.float32
-
-
-def test_a_pipeline_segments_an_image(hub, monkeypatch):
-    # Also fails if torch and numpy cannot work together.
-    def predict(self, pixel_values):
-        scores = torch.zeros(1, len(self.classes), 4, 4)
-        scores[:, 1] = 1
-        return scores, None
-
-    monkeypatch.setattr(pretrained.AnimeSegNextPipeline, "_predict", predict)
-    result = AnimeSegNextPipeline.from_pretrained(device="cpu")(Image.new("RGB", (6, 5)))
-    assert result.color_map.size == (6, 5)
-    assert (result.segmentation_map == 1).all()
-
-
-@pytest.mark.parametrize("cls", [AnimeSegPipeline, AnimeSegNextPipeline, BgRemover])
+@pytest.mark.parametrize("cls", PIPELINES)
 def test_a_local_file_needs_no_hub(hub, tmp_path, cls):
     requests, _ = hub
     weights = tmp_path / "model.safetensors"
@@ -141,24 +142,78 @@ def test_a_local_file_needs_no_hub(hub, tmp_path, cls):
     assert requests == []
 
 
-@pytest.mark.parametrize("cls", [AnimeSegPipeline, AnimeSegNextPipeline, BgRemover])
+@pytest.mark.parametrize("cls", PIPELINES)
 def test_hub_errors_are_passed_on(monkeypatch, cls):
     error = OSError("from the Hub")
-    monkeypatch.setattr(pretrained, "hf_hub_download", MagicMock(side_effect=error))
-    monkeypatch.setattr(bg_remover_pipeline, "hf_hub_download", MagicMock(side_effect=error))
+    monkeypatch.setattr(pipeline, "hf_hub_download", MagicMock(side_effect=error))
     with pytest.raises(OSError) as raised:
         cls.from_pretrained("no/such-repo")
     assert raised.value is error
 
 
-@pytest.mark.parametrize("cls", [AnimeSegPipeline, AnimeSegNextPipeline, BgRemover])
-def test_other_arguments_are_rejected(cls):
+@pytest.mark.parametrize("cls", PIPELINES)
+def test_other_arguments_are_rejected(hub, cls):
     with pytest.raises(TypeError):
         cls.from_pretrained(filename=V4)
+    with pytest.raises(TypeError):
+        cls.from_pretrained(device="cpu")(Image.new("RGB", (6, 5)), unknown=1)
+
+
+def test_a_pipeline_segments_images(hub, monkeypatch):
+    # Also fails if torch and numpy cannot work together.
+    def forward(self, inputs):
+        segmentation = torch.ones(len(inputs["pixel_values"]), 4, 4, dtype=torch.int64)
+        return {"segmentation": segmentation, "depth": torch.ones(len(segmentation), 1, 4, 4), "source": inputs["source"]}
+
+    monkeypatch.setattr(AnimeSegNextPipeline, "_forward", forward)
+    pipe = AnimeSegNextPipeline.from_pretrained(device="cpu")
+    images = [Image.new("RGB", size) for size in ((6, 5), (3, 8), (7, 7))]
+    for results in ([pipe(image) for image in images], pipe(images)):
+        assert [result.color_map.size for result in results] == [(6, 5), (3, 8), (7, 7)]
+        assert [result.depth.shape for result in results] == [(5, 6), (8, 3), (7, 7)]
+        assert all((result.segmentation_map == 1).all() for result in results)
+
+
+@pytest.fixture(scope="module")
+def isnet_weights():
+    return ISNetDIS().state_dict()
+
+
+@pytest.mark.parametrize("prefix", ["", "net.", "module.", "model.", "module.net."])
+def test_isnet_loads_every_supported_layout(tmp_path, isnet_weights, prefix):
+    path = str(tmp_path / "isnet.safetensors")
+    save_file({prefix + name: value for name, value in isnet_weights.items()}, path)
+    model = load_isnet(path, torch.float16)
+    assert not model.training
+    assert torch.equal(model.net.conv_in.weight, isnet_weights["conv_in.weight"].half())
+    assert model.net.stage1.rebnconvin.bn_s1.running_var.dtype == torch.float32
+
+
+def test_isnet_with_missing_weights_is_rejected(tmp_path, isnet_weights):
+    path = str(tmp_path / "isnet.safetensors")
+    save_file({name: value for name, value in isnet_weights.items() if name != "side1.weight"}, path)
+    with pytest.raises(RuntimeError, match="missing_keys"):
+        load_isnet(path)
+
+
+def test_bg_remover_is_a_deprecated_name(hub):
+    with pytest.warns(FutureWarning, match="AnimeSegImageSegmentationPipeline"):
+        remover = BgRemover.from_pretrained(device="cpu")
+    with pytest.warns(FutureWarning):
+        assert BgRemover.from_single_file(device="cpu").to("cpu").device == remover.device
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        AnimeSegImageSegmentationPipeline.from_pretrained(device="cpu")
+
+
+@pytest.mark.parametrize("arguments", [{}, {"architecture": "mask2former"}])
+def test_the_constructor_of_0_4_is_removed(arguments):
+    with pytest.raises(TypeError):
+        AnimeSegPipeline(**arguments)
 
 
 @pytest.mark.parametrize("name", ["from_mask2former", "from_dinoV2", "from_bg_remover"])
-def test_entry_points_of_0_4_1_warn(monkeypatch, name):
+def test_entry_points_of_0_4_warn(monkeypatch, name):
     monkeypatch.setattr(pipeline, "Mask2FormerAnimeSegPipeline", MagicMock())
     monkeypatch.setattr(pipeline, "DinoV2AnimeSegPipeline", MagicMock())
     monkeypatch.setattr(pipeline, "BgRemover", MagicMock())

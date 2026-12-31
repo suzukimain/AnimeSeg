@@ -125,7 +125,7 @@ class DinoV2AnimeSegPipeline(PyTorchModelHubMixin):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.remove_bg = remove_bg
         if self.remove_bg:
-            from ..remove_bg.bg_remover_pipeline import BgRemover
+            from anime_seg.pipeline import BgRemover
             self.bg_remover = BgRemover.from_single_file(device=self.device)
         self.num_classes = NUM_CLASSES
 
