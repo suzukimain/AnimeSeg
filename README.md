@@ -23,7 +23,7 @@ AnimeSeg is a Python library and a set of pretrained models for the semantic seg
 > - The entry points of `0.4.x` are deprecated. They keep working for now with a `FutureWarning`, and will be removed in a later release.
 > - Only the `AnimeSegPipeline()` constructor is removed in `0.5.0`.
 >
-> See [Migrating from 0.4.x](#migrating-from-04x).
+> See [Migrating from 0.4.x](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/migration.md).
 
 ## Installation
 
@@ -45,46 +45,14 @@ result = pipe("path/to/image.jpg")
 result.image.save("mask.png")
 ```
 
-## Options
+## Documentation
 
-See [docs/usage.md](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/usage.md) for everything a result contains.
-
-```python
-import torch
-from huggingface_hub import hf_hub_download
-from PIL import Image
-
-# Device and precision (default: the GPU if there is one, full precision)
-pipe = AnimeSegPipeline.from_pretrained(device="cuda", dtype=torch.float16)
-
-# Only use files that are already downloaded
-pipe = AnimeSegPipeline.from_pretrained(local_files_only=True)
-
-# Another version, or any local .safetensors file
-path = hf_hub_download("suzukimain/AnimeSeg", "models/anime_seg_mask2former_v3.safetensors")
-pipe = AnimeSegPipeline.from_pretrained(path)
-
-# PIL images work too. The result has the size of the input.
-result = pipe(Image.open("path/to/image.jpg"))
-mask = result.image.resize((1024, 1024), Image.NEAREST)
-```
-
-<details>
-<summary>Background removal (third-party model)</summary>
-
-As an extra, AnimeSeg can also run the background removal model of [SkyTNT/anime-segmentation](https://github.com/SkyTNT/anime-segmentation).
-
-```python
-from anime_seg import AnimeSegImageSegmentationPipeline
-
-pipe = AnimeSegImageSegmentationPipeline.from_pretrained()
-result = pipe("path/to/image.jpg")
-
-result.image.save("no_bg_output.png")  # the input with a transparent background (PIL.Image, RGBA)
-mask = result.map                      # (H, W) float32 foreground mask in [0, 1]
-```
-
-</details>
+| Documentation | What can I learn? |
+|---|---|
+| [Usage & Options](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/usage.md) | `device` / `dtype` / `local_files_only`, output fields (`image`, `overlay`, `map`), and optional background removal. |
+| [Segmentation Classes](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/classes.md) | Class IDs and RGB colors for AnimeSeg (12 classes) and AnimeSeg-Next (37 classes). |
+| [AnimeSeg-Next (Research)](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/Research.md) | 37-part segmentation & depth estimation preview (non-commercial research only). |
+| [Migrating from 0.4.x](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/migration.md) | Deprecated entry points (`from_mask2former`, `BgRemover`, etc.) and how to update your code. |
 
 ## Models
 
@@ -105,28 +73,6 @@ For the non-commercial research preview model **AnimeSeg-Next**, see [docs/Resea
 
 - **File names**: `models/anime_seg_{architecture}_v{version}.safetensors`
 - **Default**: the newest Mask2Former model listed in `config.json` of the repository
-
-## Segmentation Classes and Mask Colors
-
-See [docs/classes.md](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/classes.md) for class IDs and RGB colors.
-
-## Migrating from 0.4.x
-
-<details>
-<summary>Deprecated entry points and their replacements</summary>
-
-| Deprecated | Use instead |
-|---|---|
-| `AnimeSegPipeline.from_mask2former()` | `AnimeSegPipeline.from_pretrained()`, and `image` of the result |
-| `AnimeSegPipeline.from_bg_remover()`, `BgRemover` | `AnimeSegImageSegmentationPipeline.from_pretrained()`, and `image` of the result (transparent, not white) |
-| `bg_pipe(image, return_mask=True)` | `map` of the result (an array, not an image) |
-| `AnimeSegPipeline.from_dinoV2()` | `AnimeSegPipeline.from_pretrained()` (the classes differ) |
-| `.to("cuda")` | `from_pretrained(device="cuda")` |
-| `pipe(image, width=..., height=...)` | `result.image.resize((width, height), Image.NEAREST)` |
-
-The `AnimeSegPipeline()` constructor, with or without `architecture=...`, is removed in `0.5.0`. Pin `anime_seg<0.5` if you rely on it.
-
-</details>
 
 ## License
 
