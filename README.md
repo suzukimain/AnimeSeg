@@ -17,7 +17,7 @@ Also integrates Background Removal via [anime-segmentation](https://github.com/S
 </p>
 
 > [!NOTE]
-> **AnimeSeg-Next (Research Preview)**: 37-part segmentation & depth estimation is now available in `0.5.0a3` (non-commercial research only). See [docs/Research.md](https://github.com/suzukimain/AnimeSeg/blob/v0.5.0a3/docs/Research.md).
+> **AnimeSeg-Next (Research Preview)**: 37-part segmentation & depth estimation is now available in `0.5.0a3` (non-commercial research only). See [docs/Research.md](https://github.com/suzukimain/AnimeSeg/blob/preview/docs/Research.md).
 >
 > [![Open in Spaces](https://huggingface.co/datasets/huggingface/badges/resolve/main/open-in-hf-spaces-sm.svg)](https://huggingface.co/spaces/suzukimain/AnimeSeg-Next-Demo)
 
