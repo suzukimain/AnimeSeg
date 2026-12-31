@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 import torch
 from safetensors.torch import load_file
@@ -85,7 +85,7 @@ def _load(model_class, path: str, config: PreTrainedConfig, state_dict: Dict[str
     return model
 
 
-def load_mask2former(model_class, path: str, num_labels: int, dtype: Optional[torch.dtype] = None):
+def load_mask2former(model_class, path: str, labels: List[str], dtype: Optional[torch.dtype] = None):
     state_dict = {k: v for k, v in load_file(path).items() if not k.startswith("criterion.")}
     width = next(v.shape[0] for k, v in state_dict.items() if k.endswith("patch_embeddings.projection.weight"))
     # Same model as facebook/mask2former-swin-{base,large}-ade-semantic, written
@@ -97,7 +97,11 @@ def load_mask2former(model_class, path: str, num_labels: int, dtype: Optional[to
         window_size=12,
         out_features=["stage1", "stage2", "stage3", "stage4"],
     )
-    config = Mask2FormerConfig(backbone_config=backbone_config, num_labels=num_labels)
+    config = Mask2FormerConfig(
+        backbone_config=backbone_config,
+        id2label=dict(enumerate(labels)),
+        label2id={label: i for i, label in enumerate(labels)},
+    )
     return _load(model_class, path, config, state_dict).to(dtype=dtype or torch.float32)
 
 

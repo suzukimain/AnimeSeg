@@ -31,9 +31,9 @@ files used here. There is no `NOTICE` file in the repository root.
 - `src/anime_seg/pipeline.py`: the preprocessing and inference steps in
   `AnimeSegImageSegmentationPipeline` are adapted from `get_mask` in
   [`inference.py`](https://github.com/SkyTNT/anime-segmentation/blob/main/inference.py).
-  Rewritten as a transformers pipeline; changed the default input size and AMP handling; added
-  input checks, checkpoint loading, mask and overlay output, and background
-  compositing.
+  Rewritten as a transformers pipeline; changed the default input size; removed
+  the AMP option; added input checks and checkpoint loading; returns an
+  `AnimeSegBackgroundRemovalOutput`.
 
 ### xuebinqin/DIS
 

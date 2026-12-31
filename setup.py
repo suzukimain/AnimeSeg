@@ -8,7 +8,7 @@ from setuptools import setup, find_packages
 setup(
     name="anime_seg",
     version="0.4.2",
-    description="Anime Character Segmentation with DINOv2",
+    description="Python library and pretrained models for the semantic segmentation of anime illustrations",
     long_description=open("README.md", encoding="utf-8").read(),
     long_description_content_type="text/markdown",
     author="suzukimain",

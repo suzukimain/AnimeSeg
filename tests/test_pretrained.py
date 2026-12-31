@@ -4,10 +4,11 @@
 # ---------------------------------------------------------------------------------------------
 
 """What 0.5.0 guarantees, checked without downloading weights."""
+import dataclasses
 import json
-import warnings
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 import torch
 import transformers
@@ -15,17 +16,22 @@ from PIL import Image
 from safetensors.torch import save_file
 from torch import nn
 
+import anime_seg.deprecated.entry_points as entry_points
 import anime_seg.pipeline as pipeline
 from anime_seg import (
+    AnimeSegBackgroundRemovalOutput,
     AnimeSegForUniversalSegmentation,
     AnimeSegImageSegmentationPipeline,
     AnimeSegNextForUniversalSegmentation,
+    AnimeSegNextOutput,
     AnimeSegNextPipeline,
+    AnimeSegOutput,
     AnimeSegPipeline,
     BgRemover,
     ISNetForImageSegmentation,
 )
 from anime_seg.modeling import load_isnet
+from anime_seg.remove_bg import BgRemover as BgRemoverOfRemoveBg
 from anime_seg.remove_bg import ISNetDIS
 
 V4 = "models/anime_seg_mask2former_v4.safetensors"
@@ -114,7 +120,8 @@ def test_every_class_inherits_from_transformers():
     assert issubclass(AnimeSegNextForUniversalSegmentation, AnimeSegForUniversalSegmentation)
     assert issubclass(ISNetForImageSegmentation, transformers.PreTrainedModel)
     assert all(issubclass(cls, transformers.Pipeline) for cls in PIPELINES)
-    assert issubclass(BgRemover, AnimeSegImageSegmentationPipeline)
+    assert not issubclass(BgRemover, transformers.Pipeline)
+    assert BgRemoverOfRemoveBg is BgRemover
 
 
 @pytest.mark.parametrize("local_files_only", [False, True])
@@ -159,19 +166,57 @@ def test_other_arguments_are_rejected(hub, cls):
         cls.from_pretrained(device="cpu")(Image.new("RGB", (6, 5)), unknown=1)
 
 
-def test_a_pipeline_segments_images(hub, monkeypatch):
+def test_each_output_has_only_its_own_fields():
+    def fields(cls):
+        return [field.name for field in dataclasses.fields(cls)]
+
+    assert fields(AnimeSegOutput) == fields(AnimeSegBackgroundRemovalOutput) == ["map", "_source"]
+    assert fields(AnimeSegNextOutput) == ["map", "_source", "depth"]
+    assert issubclass(AnimeSegNextOutput, AnimeSegOutput)
+    assert not issubclass(AnimeSegBackgroundRemovalOutput, AnimeSegOutput)
+    for cls in (AnimeSegOutput, AnimeSegNextOutput, AnimeSegBackgroundRemovalOutput):
+        assert issubclass(cls, transformers.utils.ModelOutput)
+        assert "_source" not in repr(cls(map=np.zeros((1, 1)), _source=Image.new("RGB", (1, 1))))
+
+
+@pytest.mark.parametrize(
+    "output, classes", [(AnimeSegOutput, pipeline.ANIME_SEG_CLASSES), (AnimeSegNextOutput, pipeline.NEXT_CLASSES)]
+)
+def test_images_are_made_from_the_map(output, classes):
+    ids = np.arange(len(classes), dtype=np.int32)[np.newaxis]
+    result = output(map=ids, _source=Image.new("RGB", (len(classes), 1), (100, 100, 100)))
+    assert [result.image.getpixel((i, 0)) for i in range(len(classes))] == list(classes.values())
+    assert result.overlay.getpixel((0, 0)) == pytest.approx((40, 40, 40), abs=1)
+    assert result.image is result.image and result.overlay is result.overlay
+
+
+def test_depth_image_is_brighter_where_it_is_closer():
+    ids = np.int32([[1, 1, 1, 0]])
+    depth = np.float32([[0.0, 0.5, 1.0, 0.0]])
+    result = AnimeSegNextOutput(map=ids, _source=Image.new("RGB", (4, 1)), depth=depth)
+    assert (result.depth_image.mode, result.depth_image.size) == ("L", (4, 1))
+    assert np.array(result.depth_image).tolist() == [[255, 127, 0, 0]]  # the last one is background
+    assert result.depth_image is result.depth_image
+    assert not hasattr(AnimeSegOutput(map=ids), "depth_image")
+
+
+@pytest.mark.parametrize("cls, output", [(AnimeSegPipeline, AnimeSegOutput), (AnimeSegNextPipeline, AnimeSegNextOutput)])
+def test_a_pipeline_segments_images(hub, monkeypatch, cls, output):
     # Also fails if torch and numpy cannot work together.
     def forward(self, inputs):
         segmentation = torch.ones(len(inputs["pixel_values"]), 4, 4, dtype=torch.int64)
         return {"segmentation": segmentation, "depth": torch.ones(len(segmentation), 1, 4, 4), "source": inputs["source"]}
 
-    monkeypatch.setattr(AnimeSegNextPipeline, "_forward", forward)
-    pipe = AnimeSegNextPipeline.from_pretrained(device="cpu")
+    monkeypatch.setattr(cls, "_forward", forward)
+    pipe = cls.from_pretrained(device="cpu")
     images = [Image.new("RGB", size) for size in ((6, 5), (3, 8), (7, 7))]
     for results in ([pipe(image) for image in images], pipe(images)):
-        assert [result.color_map.size for result in results] == [(6, 5), (3, 8), (7, 7)]
-        assert [result.depth.shape for result in results] == [(5, 6), (8, 3), (7, 7)]
-        assert all((result.segmentation_map == 1).all() for result in results)
+        assert all(type(result) is output for result in results)
+        assert [result.image.size for result in results] == [(6, 5), (3, 8), (7, 7)]
+        assert [result.overlay.size for result in results] == [(6, 5), (3, 8), (7, 7)]
+        assert all((result.map == 1).all() for result in results)
+        if output is AnimeSegNextOutput:
+            assert [result.depth.shape for result in results] == [(5, 6), (8, 3), (7, 7)]
 
 
 @pytest.fixture(scope="module")
@@ -196,14 +241,53 @@ def test_isnet_with_missing_weights_is_rejected(tmp_path, isnet_weights):
         load_isnet(path)
 
 
-def test_bg_remover_is_a_deprecated_name(hub):
+class HalfForeground(nn.Module):
+    """In place of ISNetDIS: the left half of the input is foreground."""
+
+    def __init__(self):
+        super().__init__()
+        self.weight = nn.Parameter(torch.zeros(1))
+
+    def forward(self, x):
+        logits = torch.full_like(x[:, :1], -20.0)
+        logits[..., : x.shape[-1] // 2] = 20.0
+        return [logits], []
+
+
+@pytest.fixture
+def remover():
     with pytest.warns(FutureWarning, match="AnimeSegImageSegmentationPipeline"):
-        remover = BgRemover.from_pretrained(device="cpu")
-    with pytest.warns(FutureWarning):
-        assert BgRemover.from_single_file(device="cpu").to("cpu").device == remover.device
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", FutureWarning)
-        AnimeSegImageSegmentationPipeline.from_pretrained(device="cpu")
+        return BgRemover(HalfForeground(), device="cpu")
+
+
+def test_the_background_pipeline_returns_an_output(remover):
+    result = remover.pipe(Image.new("RGB", (8, 6), (10, 20, 30)))
+    assert type(result) is AnimeSegBackgroundRemovalOutput
+    assert (result.map.shape, result.map.dtype) == ((6, 8), np.float32)
+    assert (result.image.mode, result.image.size) == ("RGBA", (8, 6))
+    assert result.image.getpixel((0, 0)) == (10, 20, 30, 255)
+    assert result.image.getpixel((7, 0)) == (10, 20, 30, 0)
+    assert result.image is result.image
+
+
+@pytest.mark.parametrize("cls", PIPELINES)
+def test_only_images_and_paths_are_accepted(hub, cls):
+    pipe = cls.from_pretrained(device="cpu")
+    for wrong in (np.zeros((4, 4, 3), np.uint8), None, 5):
+        with pytest.raises(ValueError, match="PIL Image or a file path"):
+            pipe(wrong)
+
+
+def test_bg_remover_returns_what_0_4_returned(remover):
+    image = Image.new("RGB", (8, 6), (10, 20, 30))
+    assert remover.device == "cpu" and remover.to("cpu") is remover
+    result = remover(image)
+    assert (result.mode, result.size, result.getpixel((7, 0))) == ("RGB", (8, 6), (255, 255, 255))
+    assert remover(image=image, bg_color=(0, 255, 0)).getpixel((7, 0)) == (0, 255, 0)
+    assert remover(image, False, 512, "numpy").shape == (6, 8, 3)
+    assert remover(image, return_mask=True).mode == "L"
+    assert remover(image, return_mask=True, return_type="numpy").shape == (6, 8, 1)
+    assert remover(image, output_overlay=True).getpixel((7, 0)) == (4, 8, 12)
 
 
 @pytest.mark.parametrize("arguments", [{}, {"architecture": "mask2former"}])
@@ -214,9 +298,7 @@ def test_the_constructor_of_0_4_is_removed(arguments):
 
 @pytest.mark.parametrize("name", ["from_mask2former", "from_dinoV2", "from_bg_remover"])
 def test_entry_points_of_0_4_warn(monkeypatch, name):
-    monkeypatch.setattr(pipeline, "Mask2FormerAnimeSegPipeline", MagicMock())
-    monkeypatch.setattr(pipeline, "DinoV2AnimeSegPipeline", MagicMock())
-    monkeypatch.setattr(pipeline, "BgRemover", MagicMock())
-    monkeypatch.setattr(pipeline, "hf_hub_download", MagicMock())
+    for used in ("Mask2FormerAnimeSegPipeline", "DinoV2AnimeSegPipeline", "BgRemover", "hf_hub_download"):
+        monkeypatch.setattr(entry_points, used, MagicMock())
     with pytest.warns(FutureWarning, match=name):
         getattr(AnimeSegPipeline, name)()
