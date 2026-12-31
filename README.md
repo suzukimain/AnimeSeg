@@ -142,3 +142,15 @@ The deprecated `from_dinoV2()` returns **13 classes** (includes `unknown` as ID 
 - **Source code**: [Apache License 2.0](https://github.com/suzukimain/AnimeSeg/blob/preview/LICENSE). Third-party and derived code is listed in [THIRD_PARTY_NOTICES.md](https://github.com/suzukimain/AnimeSeg/blob/preview/THIRD_PARTY_NOTICES.md).
 - **Model weights**: not covered by the source code license. The base model of each file and the license stated by its upstream are listed under [Models](#models) above and in [THIRD_PARTY_NOTICES.md](https://github.com/suzukimain/AnimeSeg/blob/preview/THIRD_PARTY_NOTICES.md).
 - **Demo images**: AI-generated, and not covered by the source code license.
+
+## Citation
+
+```bibtex
+@misc{suzukimain-2026-animeseg,
+  author = {suzukimain},
+  title = {AnimeSeg: Anime Illustration Segmentation},
+  year = {2026},
+  publisher = {GitHub},
+  howpublished = {\url{https://github.com/suzukimain/AnimeSeg}}
+}
+```
